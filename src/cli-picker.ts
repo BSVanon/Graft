@@ -6,6 +6,7 @@
  */
 import { relative, dirname, sep } from 'node:path';
 import type { HostPlan, PlannedWrite } from './hosts/plan.js';
+import { brand } from './brand.js';
 
 const indigo = (s: string) => `\x1b[38;2;84;111;255m${s}\x1b[0m`;
 const muted = (s: string) => `\x1b[38;5;244m${s}\x1b[0m`;
@@ -277,7 +278,7 @@ export function renderPicker(state: PickerState, tty = true, opts: { title?: str
   // rows carry the '(not detected)' tag or the cursor's colour codes.
   const label = (r: PickerRow) => `${r.label}${r.detected || r.kind === 'setting' ? '' : ' (not detected)'}`;
   const width = Math.max(...visible.filter((r) => r.kind === 'host').map((r) => label(r).length), 12);
-  const title = opts.title === undefined ? 'graft init — pick the agents your team uses:' : opts.title;
+  const title = opts.title === undefined ? `${brand()} init — pick the agents your team uses:` : opts.title;
   const lines = title ? [title, ''] : [];
   let ruled = false;
   const foldLine = () => {
@@ -299,7 +300,7 @@ export function renderPicker(state: PickerState, tty = true, opts: { title?: str
       ruled = true;
     }
     const here = i === state.cursor;
-    const box = state.checked.has(row.id) ? '[x]' : '[ ]';
+    const box = state.checked.has(row.id) ? '[✓]' : '[ ]';
     const gap = ' '.repeat(Math.max(0, width - label(row).length));
     const name = here ? hot(row.label) : row.label;
     const tag = row.detected || row.kind === 'setting' ? '' : dim(' (not detected)');
@@ -347,14 +348,20 @@ export async function runPicker(
   home: string,
   opts: { offerTelemetry?: boolean; title?: string | null } = {},
 ): Promise<Picked | null> {
-  let state = initialPickerState(plan, repo, home, opts);
+  const state = await drivePicker(initialPickerState(plan, repo, home, opts), opts.title);
+  return state ? { hosts: pickedHostIds(state), telemetry: pickedTelemetry(state) } : null;
+}
+
+/** Run a picker on the terminal until enter or esc: the final state, or null when cancelled. */
+async function drivePicker(initial: PickerState, title?: string | null): Promise<PickerState | null> {
+  let state = initial;
   const out = process.stderr;
   const stdin = process.stdin;
 
   let lastLines = 0;
   const draw = () => {
     if (lastLines > 0) out.write(`\x1b[${lastLines}A\x1b[0J`);
-    const text = renderPicker(state, true, { title: opts.title });
+    const text = renderPicker(state, true, { title });
     out.write(`${text}\n`);
     lastLines = text.split('\n').length;
   };
@@ -365,7 +372,7 @@ export async function runPicker(
   draw();
 
   try {
-    return await new Promise<Picked | null>((resolve) => {
+    return await new Promise<PickerState | null>((resolve) => {
       // Both listeners come off together: a leftover 'end' would otherwise fire
       // after a confirmed pick and redraw the picker over init's own output.
       const finish = (onData: (b: Buffer) => void) => {
@@ -375,7 +382,7 @@ export async function runPicker(
         // and an interactive widget left in the scrollback is noise.
         if (lastLines > 0) out.write(`\x1b[${lastLines}A\x1b[0J`);
         lastLines = 0;
-        resolve(state.aborted ? null : { hosts: pickedHostIds(state), telemetry: pickedTelemetry(state) });
+        resolve(state.aborted ? null : state);
       };
       const onData = (buf: Buffer) => {
         const keys = keysOf(buf.toString('utf8'));
@@ -400,6 +407,63 @@ export async function runPicker(
   }
 }
 
+/** One learning `trail init` found, as the picker shows it. */
+export interface LearningChoice {
+  title: string;
+  forTeam: boolean;
+  /** Past sessions it was said in, for one from the person's sessions. */
+  sessions?: number;
+  /** Merged PRs whose review it came from, for one from PR reviews. */
+  prs?: number[];
+  /** From Claude Code's memory of the repo on this machine. */
+  memory?: boolean;
+}
+
+/** Where a learning came from, in a few words. */
+function learningSource(it: LearningChoice): string {
+  if (it.prs?.length) {
+    const shown = it.prs.slice(0, 3).map((n) => `#${n}`).join(", ");
+    return `from review on PR ${shown}${it.prs.length > 3 ? ` +${it.prs.length - 3}` : ""}`;
+  }
+  if (it.memory) return "from your Claude's memory of this repo";
+  return `told Claude in ${it.sessions ?? 0} sessions`;
+}
+
+/**
+ * One row per learning init found. The team's are ticked: the person unticks
+ * what their teammates' Claude shouldn't follow. Their own start unticked.
+ */
+export function learningsPickerState(items: LearningChoice[]): PickerState {
+  const rows: PickerRow[] = items.map((it, i) => ({
+    id: String(i),
+    label: it.title,
+    kind: 'host' as const,
+    detected: true,
+    hasGlobal: false,
+    summary: `${it.forTeam ? 'for your team' : 'just for you'} · ${learningSource(it)}`,
+  }));
+  const checked = new Set(rows.filter((_, i) => items[i]!.forTeam).map((r) => r.id));
+  return { rows, cursor: 0, checked, done: false, aborted: false };
+}
+
+/** The ticked learnings, as indexes into what was offered, in order. */
+export function keptLearnings(state: PickerState): number[] {
+  return state.rows.filter((r) => state.checked.has(r.id)).map((r) => Number(r.id));
+}
+
+/** The picker's title: what the list is, for the person deciding. */
+export function learningsTitle(items: LearningChoice[]): string {
+  return items.some((it) => it.forTeam)
+    ? `${brand()} init — your teammates' Claude doesn't know these yet. Keep the ones to share:`
+    : `${brand()} init — you told Claude these more than once. Tick the ones to keep for yourself:`;
+}
+
+/** Ask which learnings to keep: their indexes, or null when the person cancelled. */
+export async function pickLearnings(items: LearningChoice[]): Promise<number[] | null> {
+  const state = await drivePicker(learningsPickerState(items), learningsTitle(items));
+  return state ? keptLearnings(state) : null;
+}
+
 /**
  * Shown when there's no TTY to prompt on and no flag saying what to wire.
  * Writing nothing is deliberate: a scripted run shouldn't get files for every
@@ -407,19 +471,20 @@ export async function runPicker(
  */
 export function formatNonInteractiveHelp(detectedIds: string[]): string {
   const list = detectedIds.length > 0 ? detectedIds.join(", ") : "none";
+  const b = brand();
   const examples: [string, string][] = [
     ...(detectedIds.length > 0
       ? ([
-          [`graft init --agents ${detectedIds.join(" ")}`, "wire these"],
-          ["graft init --yes", "same, without spelling them out"],
+          [`${b} init --agents ${detectedIds.join(" ")}`, "wire these"],
+          [`${b} init --yes`, "same, without spelling them out"],
         ] as [string, string][])
       : []),
-    ["graft init --agents claude", "Claude Code only"],
-    ["graft init --dry-run", "list every file first"],
+    [`${b} init --agents claude`, "Claude Code only"],
+    [`${b} init --dry-run`, "list the agent wiring first"],
   ];
   const width = Math.max(...examples.map(([cmd]) => cmd.length));
   return [
-    "graft init: no TTY to prompt on, and no --agents/--yes given — nothing written.",
+    `${b} init: no TTY to prompt on, and no --agents/--yes given — nothing written.`,
     `detected: ${list}`,
     "",
     ...examples.map(([cmd, note]) => `  ${cmd.padEnd(width)}   # ${note}`),
@@ -439,7 +504,9 @@ export function formatPlan(
 ): string {
   const dim = tty ? muted : (s: string) => s;
   const warn = tty ? amber : (s: string) => s;
-  const writes = plan.filter((p) => ids.includes(p.id)).flatMap((p) => p.writes);
+  // Codex, Hermes and Antigravity all write AGENTS.md: list each write once.
+  const all = plan.filter((p) => ids.includes(p.id)).flatMap((p) => p.writes);
+  const writes = [...new Map(all.map((w) => [`${w.path}\0${w.what}`, w])).values()];
   if (writes.length === 0) return 'would write — nothing (no agents selected)';
 
   const pad = (rows: PlannedWrite[], f: (p: string) => string) => {
