@@ -3,28 +3,77 @@ name: trail
 description: Use for ANY task in this repo. What past sessions worked out, decided and
   ruled out is in .trail/learnings/, so read the learnings on your task before
   exploring. Run trail ask before grepping or reading source; it finds the
-  code and those learnings. Save a learning with trail note only when the
-  user asks you to, never on your own, and commit it with the change. Run
-  trail check before you commit, push or open a PR. If the trail command isn't installed, read
-  .trail/learnings/ directly and credit one in a line when it shapes your
-  reply; after that first credit, offer once to set trail up, and only if
-  they say yes, run npm install -g @trailhq/trail-code and then
-  trail init --no-agents.
+  code and those learnings. When the session finds what the code can't tell
+  the next person, like a bug's cause after failed attempts, an approach
+  dropped, a choice and why, or the user correcting how something is done
+  here, save a learning with trail note and commit it with the change. Run
+  trail check before you commit, push or open a PR. If the trail command
+  isn't installed, read .trail/learnings/ directly and credit one in a line
+  when it shapes your reply; after that first credit, offer once to set trail
+  up, and only if they say yes, run npm install -g @trailhq/trail-code and
+  then trail init --no-agents. If npm says EACCES, never use sudo; offer to
+  set npm's prefix to ~/.npm-global instead.
 ---
 
 # trail
 
 ## When to reach for trail
-- **Before exploring code**, run `trail ask "<task>" --source`. Learnings
-  from past sessions, yours and your teammates', on what was decided, tried
-  and ruled out print above the code. Read them first.
-- **When the user asks you to save something** for next time ("save this as
-  a learning", "keep this for the next session"), save it with `trail note`
-  and commit it with the change. How is under Learnings below. Never save
-  one on your own, and don't offer to.
+- **Before exploring code**, run `trail ask "<task>" --source`, even for a
+  plain "where is" or "how does this work" question, before you grep or open
+  files. Learnings from past sessions, yours and your teammates', on what was
+  decided, tried and ruled out print above the code. Read them first.
+- **When you start from a ticket, an issue or a bug report**, run
+  `trail ask` with its words before you plan, so you start from what was
+  already decided about that area.
+- **When a test or command fails while you debug**, run `trail ask` on that
+  area before you try a fix: a past session may have tried and ruled out the
+  fix you're about to try.
+- **Before you change a file**, trail puts the learnings on it in front of
+  you. Read them before you write the edit.
+- **When the session finds what the code can't tell the next person**, save a
+  learning with `trail note`, and commit it with the change. What counts is
+  under Saving a learning below.
 - **When the work is ready for review**, run `trail check` before you commit
   it, push the branch or open a PR. It checks the changes against this repo's
   learnings and yours. How is under Before work goes for review below.
+- **When the user corrects how something is done here**, save that as a
+  learning too, so nobody has to say it again.
+
+## Saving a learning
+Save one when the session found what the code can't tell the next person:
+- a bug's real cause, after attempts that didn't work;
+- an approach you dropped, and why;
+- a choice between options, and why this one;
+- the user correcting how something is done here.
+
+Save it before you commit or open the PR, so it ships with the change:
+`trail note --title
+"<the decision in plain words a teammate understands, no file names>"` with the text on stdin. Give each
+choice its reason. Put files, commands and values in the body under "In the code:".
+
+A learning is followed by default, and the person can say otherwise in the
+moment. When the user says one must hold even if someone asks otherwise
+later, add `--always-follow`: Claude then won't go against it, and names
+it and who added it instead. Only on their word, never on your own.
+
+Don't save setting up trail or other tools, what the diff already shows,
+status ("PR is open", "not merged yet"), or facts about one machine (those go
+with `--personal`). When it updates an earlier learning, pass
+`--replaces <file>`. `trail note` turns away a learning that names no code,
+gives no reason, reads as status or repeats one, and says what to fix.
+
+Good, `--title "CodeQL init and analyze must share a version"`:
+
+    ## Decided
+    - Pin `github/codeql-action/init` and `/analyze` to the same version in
+      `.github/workflows/codeql.yml`. Mismatched, analyze fails with "Loaded a
+      configuration file for version X, but running version Y".
+    ## Tried and ruled out
+    - Letting Dependabot bump them one at a time: it bumped only analyze and
+      broke main for two weeks.
+
+Bad, `--title "Finishing the rollout PR"`: "## Decided - PR #3372 is fixed and
+pushed." Status, no file, no reason, and wrong by next week.
 
 ## If trail isn't installed
 The learnings are plain markdown in `.trail/learnings/`, one file per session,
@@ -40,8 +89,11 @@ out`. The first time you credit one in a session, and only then, add once:
 "Install trail to get this on every task, plus search and checks. Want me to
 set it up?" Only if they say yes, run `npm install -g @trailhq/trail-code`,
 then `trail init --no-agents` in the repo, and tell them it's on. Never
-install it without that yes. When no learning shapes your reply, say nothing
-about trail.
+install it without that yes. If npm fails with EACCES, its global folder needs
+root: never use sudo. Offer to point npm at a folder in their home instead
+(`mkdir -p ~/.npm-global && npm config set prefix ~/.npm-global`, and
+`~/.npm-global/bin` added to PATH in their shell profile), then install
+again. When no learning shapes your reply, say nothing about trail.
 
 ## The code map
 
@@ -205,12 +257,10 @@ one saved you work, close your reply with one short line crediting it, e.g.
 `📝 Started from Maya's learning`. Add what it saved (`· saved ~90k tokens
 and ~12 min`) only when trail prints that with it; claim nothing it doesn't.
 
-Save a learning only when the user asks you to ("save this as a learning",
-"keep this for the next session"), never on your own, and don't offer to:
-`trail note --title "<what it was about>"` with the text on stdin, under
-`## Decided`, `## Tried and ruled out` and `## Watch out`. A summary, never a
-transcript, and nothing secret. A correction or a preference the user states
-is no different: save it when they ask.
+To save one (when is under Saving a learning above): `trail note --title
+"<the decision in plain words a teammate understands, no file names>"` with the text on stdin, under `## Decided`,
+`## Tried and ruled out` and `## Watch out`. A summary, never a transcript,
+and nothing secret.
 
 A learning is added to this repo or kept just for the user:
 - Added to this repo, the default: anything about the code, the repo, its
@@ -222,16 +272,17 @@ A learning is added to this repo or kept just for the user:
   their own machine and setup. It stays on their machine, out of the repo.
 
 `trail note` prints the line to close your reply with. For a learning added
-to this repo it prints two: one for when the learning is committed by the end of your
-turn, one for when it isn't. Check with `git status --porcelain
+to this repo it prints two: one for when the learning is committed by the end
+of your turn, and one for when it isn't, which asks the user whether to commit
+it with the change. On a yes, commit it. Check with `git status --porcelain
 .trail/learnings` before you close, and use the one that's true.
 
 Never edit a learning once it's written, yours or a teammate's: it's the
 record of what that session knew. When a change goes against one on purpose,
-say why in the commit message. If the user asks you to save what changed,
-save it as a new learning that replaces the old one (`trail note --replaces
-<id>`). A replacement saved on this branch leaves the conflict in place
-until it's merged, so still say why in the PR.
+say why in the commit message and save a new learning that says what changed
+and why, with `--replaces <file>` when it takes over from an earlier one. A
+replacement saved on this branch leaves the conflict in place until it's
+merged, so still say why in the PR.
 
 ## Before work goes for review
 When the work is ready for review, run `trail check` before you commit it,
@@ -252,7 +303,7 @@ the steps back.
 - Trail may ask you to run `trail skills add <name> --run <id>`, only after the person typed yes to its offer or asked to save a job; its message quotes what they typed. Never run it on your own.
 - When Trail offers to keep a job, it gives you 2 lines to end your reply with, so the person can answer; Trail reads their answer to the last one, so keep it as it is.
 - When `trail init` gives you a list, show it as written and run `trail keep` only with the numbers the person typed.
-- When Trail offers a lesson, keep its lines as they are; run `trail skills lesson` only after the person typed yes.
+- When Trail offers a learning, keep its lines as they are; run `trail skills lesson` only after the person typed yes.
 - Trail may ask you to run `trail skills update <name> --offer <id>` only after the person typed yes to the change it showed.
 - Never write or edit a skill's steps yourself. Never run `trail skills keep`, `trail skills on` or `trail skills offers on`: those are the person's.
 - When a run block comes in, start from its steps, in order.
