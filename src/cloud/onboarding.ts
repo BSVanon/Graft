@@ -381,6 +381,19 @@ export function meaningfulSymbol(name: string): boolean {
 export function tokensOnOneLookup(repo: string, opts: { contextDir?: string; tries?: number } = {}): TokensSummary | null {
   const pr = tokensOnLastPr(repo, opts);
   if (pr) return pr;
+  const hub = lookupOnHub(repo, opts);
+  if (!hub) return null;
+  // Where the answer pointed stays on this machine: the summary carries the numbers only.
+  const { top: _top, ...summary } = hub;
+  return summary;
+}
+
+/**
+ * {@link tokensOnOneLookup}'s question about the most central symbol, with the
+ * answer's first `file:Lx-Ly` as `top`, for `trail init`'s own terminal. Null
+ * without a graph or when no lookup saves anything.
+ */
+export function lookupOnHub(repo: string, opts: { contextDir?: string; tries?: number } = {}): (TokensSummary & { top: string }) | null {
   try {
     const graph = loadGraphCached(contextDirFor(repo, opts.contextDir));
     if (!graph) return null;
@@ -398,7 +411,7 @@ export function tokensOnOneLookup(repo: string, opts: { contextDir?: string; tri
       const query = `how does ${hub.name} work`;
       const r = ask(repo, query, { source: true, limit: 5, contextDir: opts.contextDir });
       const got = parseAskSavings(formatAsk(r));
-      if (got && got.saved > 0) return { question: `how ${hub.name} works`, symbol: hub.name, ...got };
+      if (got && got.saved > 0) return { question: `how ${hub.name} works`, symbol: hub.name, ...got, top: r.hits[0]?.pointer ?? "" };
     }
     return null;
   } catch {
@@ -534,6 +547,7 @@ function git(repo: string, args: string[], timeout = 15_000): string | null {
       timeout,
       maxBuffer: 16 * 1024 * 1024,
       env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      windowsHide: true,
     });
   } catch {
     return null;
@@ -598,7 +612,7 @@ function fetchQuietly(repo: string): void {
   try {
     const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
     if (!env.GIT_SSH_COMMAND && !git(repo, ["config", "core.sshCommand"])?.trim()) env.GIT_SSH_COMMAND = "ssh -o BatchMode=yes";
-    execFileSync("git", ["fetch", "--quiet", "--prune", "origin"], { cwd: repo, stdio: "ignore", timeout: 20_000, env });
+    execFileSync("git", ["fetch", "--quiet", "--prune", "origin"], { cwd: repo, stdio: "ignore", timeout: 20_000, env, windowsHide: true });
   } catch {
     /* offline, or no origin: the refs already here */
   }

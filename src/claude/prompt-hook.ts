@@ -17,13 +17,16 @@ import { scopeOf, scopesOfGraph } from '../graph/scopes.js';
 import { keepsNotes } from '../notes/home.js';
 import { hookNotice, linkedNews } from '../cloud/nudge.js';
 import { findNotes, listNotes, type NoteHit } from '../notes/notes.js';
+import { markStale } from '../notes/stale.js';
 import { INJECTED_POINTERS_CAP, notesForPrompt, relevantRetrieval, type AskJson } from './format.js';
 import { CHILD_TIMEOUT_MS, emitHook, graftJsonWithin, payloadSessionId, withContextDirArg } from './hook-io.js';
 import { promptPart } from './skills-wiring.js';
 import { recordSkillUse, skillOfPrompt } from './skill-use.js';
+import { settleVote } from './learning-vote.js';
 import { readSession, readStats, writeSession } from './state.js';
 import { readWiring } from './stats.js';
 import { ownText, PASTE_MARK } from '../trace/claude.js';
+import { overlapActed } from './overlap-telemetry.js';
 
 /** Prompts shorter than this never trigger the graph ask — they are almost always
  * conversational ("yes go ahead", "thanks") and the coverage gate can't judge
@@ -262,6 +265,8 @@ export async function handlePrompt(input: any, dir: string, opts: { budgetMs?: n
   const deadline = Date.now() + (opts.budgetMs ?? PROMPT_BUDGET_MS);
   // `/name` for one of the repo's skills is a run of it; the name only goes.
   recordSkillUse(skillOfPrompt(input?.prompt), input, dir);
+  // A prompt naming the teammate or branch an overlap warning named: the person acted on it.
+  overlapActed(dir, payloadSessionId(input), input?.prompt);
   const skills = await promptPart(input, dir);
   if (skills.block) return void emitHook('UserPromptSubmit', { block: skills.block });
   // That this machine just connected reaches the person on the next prompt, whatever it is.
@@ -269,6 +274,8 @@ export async function handlePrompt(input: any, dir: string, opts: { budgetMs?: n
   const say = (txt: string, offer?: string | null) =>
     emitHook('UserPromptSubmit', { context: [skills.context, txt].filter(Boolean).join('\n\n'), notice: [skills.notice, news ?? offer].filter(Boolean).join('\n') || undefined });
   const prompt = promptWords(input?.prompt);
+  // The reply before asked whether a learning helped: this prompt is the answer, or moves on.
+  settleVote(dir, payloadSessionId(input), prompt);
   if (prompt.length < MIN_CUE_CHARS) return say('');
   const underTrail = brand() === 'trail';
   // Learnings first: matched by their words, before and whatever the ask does.
@@ -283,6 +290,7 @@ export async function handlePrompt(input: any, dir: string, opts: { budgetMs?: n
   const said = new Set(skills.said ?? []);
   const all = underTrail ? promptLearnings(dir, prompt, ask, byWords) : [];
   const learnings = all.filter((h) => !said.has(h.note.id));
+  markStale(learnings.map((h) => h.note), dir);
   // The session's one shown list, which on-touch reads too: a learning the block said is not shown again on a file open.
   if (said.size) s.injectedNotes = [...(s.injectedNotes ?? []), ...saidPaths(dir, said)].slice(-INJECTED_POINTERS_CAP);
   const notes = learnings.length ? notesForPrompt({ query: prompt, mode: 'learnings', hits: [], notes: learnings }, s) : null;
