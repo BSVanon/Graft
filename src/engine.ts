@@ -52,6 +52,8 @@ export interface GraphRunOptions {
   llm?: boolean;
   /** Max files summarized in parallel during the LLM pass. */
   concurrency?: number;
+  /** Re-summarize only symbols with outdated prior summaries during the LLM pass. */
+  staleOnly?: boolean;
   /** Replay unchanged files from the extraction cache (default true). */
   reuse?: boolean;
   /** Opt-in compiler-grade LSP edge enrichment (`graft build --lsp`). */
@@ -107,6 +109,7 @@ export class Graft {
       contextDir: this.cfg.contextDir,
       summarizer: opts.llm ? this.cruxSummarizer() : undefined,
       concurrency: opts.concurrency,
+      staleOnly: opts.staleOnly,
       reuse: opts.reuse,
       lsp: opts.lsp,
       onlyDirs: opts.onlyDirs,

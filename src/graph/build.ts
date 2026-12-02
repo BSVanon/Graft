@@ -149,6 +149,8 @@ export interface GraphBuildOptions {
   summarizer?: CruxSummarizer;
   /** Max files summarized in parallel during the Tier-2 pass. Default is set in enrich. */
   concurrency?: number;
+  /** Re-summarize only symbols with outdated prior summaries during the Tier-2 pass. */
+  staleOnly?: boolean;
   /** Repo-relative directory prefixes to limit the build to (`--only-dir`). When
    * set, only files under these prefixes are indexed; the list is recorded in the
    * fingerprint so the freshness probe enumerates the same set. */
@@ -396,6 +398,7 @@ export async function buildGraph(
   const meaning = await enrichGraph(nodes, priorById, sources, {
     summarizer: opts.summarizer,
     concurrency: opts.concurrency,
+    staleOnly: opts.staleOnly,
     onProgress: ({ index, total, node }) =>
       opts.onProgress?.({ phase: "enrich", index, total, file: node }),
     // Periodic durability flush of partial crux; the next run folds it back in by

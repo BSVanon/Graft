@@ -32,6 +32,8 @@ const DEFAULT_CONCURRENCY = 5;
 export interface EnrichOptions {
   /** When present, (re)compute meaning for stale/pending nodes. Absent → cache only. */
   summarizer?: CruxSummarizer;
+  /** Re-summarize only nodes with an outdated prior summary; leave never-summarized nodes pending. */
+  staleOnly?: boolean;
   /** Max files summarized in parallel (each is one LLM call). Default {@link DEFAULT_CONCURRENCY}. */
   concurrency?: number;
   /** Progress is reported per file (one LLM call each), as files finish — not per node. */
@@ -104,6 +106,10 @@ export async function enrichGraph(
       node.summary = was.summary;
       node.crux = was.crux;
       node.summary_state = "stale";
+    }
+    if (opts.staleOnly && node.summary_state !== "stale") {
+      stats.pending++;
+      continue;
     }
     dirty.push(node);
   }
