@@ -155,6 +155,28 @@ test("an invented id is not repaired and is reported as id-mismatch", async () =
   assert.equal(formatCruxMissDetail(s.lastMiss), `first of 2 returned id(s): ${JSON.stringify(invented)}`);
 });
 
+test("a file-only call takes its single reply whatever id the model echoed", async () => {
+  const fileOnly = { ...CRUX_INPUT, nodes: [CRUX_INPUT.nodes[0]] };
+  const s = new ChatCruxSummarizer(cruxReply(["file"]));
+  const out = await s.describeFile(fileOnly);
+  assert.deepEqual(out.map((r) => r.id), ["Runtime/Core/Ctx.cs"]);
+  assert.equal(s.lastMiss, null);
+});
+
+test("a single non-file target is not repaired from an unmatched id", async () => {
+  const symbolOnly = { ...CRUX_INPUT, nodes: [CRUX_INPUT.nodes[1]] };
+  const s = new ChatCruxSummarizer(cruxReply(["variable"]));
+  await s.describeFile(symbolOnly);
+  assert.equal(s.lastMiss?.kind, "id-mismatch");
+});
+
+test("a file-only call with two replies is not guessed at", async () => {
+  const fileOnly = { ...CRUX_INPUT, nodes: [CRUX_INPUT.nodes[0]] };
+  const s = new ChatCruxSummarizer(cruxReply(["file", "other"]));
+  await s.describeFile(fileOnly);
+  assert.equal(s.lastMiss?.kind, "id-mismatch");
+});
+
 test("resolveTargetId takes the longest requested id when several qualify", () => {
   const requested = ["a.ts#f", "a.ts#f | g"];
   assert.equal(resolveTargetId("a.ts#f | g | function | lines L1-L2", requested), "a.ts#f | g");

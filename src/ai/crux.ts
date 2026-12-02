@@ -285,6 +285,9 @@ export class ChatCruxSummarizer implements CruxSummarizer {
     });
     const requested = input.nodes.map((n) => n.id);
     const parsed = parseResults(argsFromResponse(res), requested);
+    // A file-only call has one possible target, so a single reply can only describe
+    // it; models sometimes echo its kind ("file") as the id instead.
+    if (input.nodes.length === 1 && input.nodes[0].kind === "file" && parsed.length === 1) parsed[0].id = requested[0];
     this.lastMiss = classifyCruxMiss(res, parsed, requested);
     return parsed;
   }
