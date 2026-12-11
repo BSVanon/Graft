@@ -64,13 +64,19 @@ if (rawConcurrency !== undefined && rawConcurrency !== "") {
 const runTmp = mkdtempSync(join(tmpdir(), "trail-test-run-"));
 const tmpEnv = { TMPDIR: runTmp, TEMP: runTmp, TMP: runTmp };
 
+// Fork default: the per-prompt hook is opt-in and session-start guidance is
+// fresh-start-only. The upstream tests drive both hooks as upstream ships them,
+// so the run turns both back on; test/fork-quiet-hooks.test.ts clears them to
+// test the fork default.
+const forkHookEnv = { GRAFT_PROMPT_HOOK: "1", GRAFT_SESSION_START_ALL: "1" };
+
 // A graft repo moves to trail when a session opens on a machine with the trail
 // command, so a contributor who has trail installed would see test repos move.
 // Off for the run; the tests of the move turn it back on.
 const result = spawnSync(process.execPath, ["--import", "tsx", "--test", ...concurrencyArgs, ...files], {
   cwd: repoRoot,
   stdio: "inherit",
-  env: { ...process.env, ...gitEnv, ...tmpEnv, GRAFT_NO_TRAIL_SWITCH: "1" },
+  env: { ...process.env, ...gitEnv, ...tmpEnv, ...forkHookEnv, GRAFT_NO_TRAIL_SWITCH: "1" },
 });
 try {
   rmSync(runTmp, { recursive: true, force: true });

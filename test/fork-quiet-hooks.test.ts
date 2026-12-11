@@ -23,9 +23,12 @@ function runHook(event: 'prompt' | 'session-start', input: object, dir: string, 
   return readFileSync(output, 'utf8');
 }
 
+// Same repo, note and brand as the enabled test below, so only the opt-in keeps it silent.
 test('prompt is silent and writes no session by default', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'quiet-prompt-off-'));
-  assert.equal(runHook('prompt', { session_id: 'off', prompt: 'how does this project work' }, dir), '');
+  const dir = tmpRepo('quiet-prompt-off');
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
+  writeNote(dir, { title: 'DNS changes go through the infra repo', body: '## Decided\nNever edit records by hand.\n', author: 'Priya', date: '2026-10-07', touches: [] });
+  assert.equal(runHook('prompt', { session_id: 'off', prompt: 'dns' }, dir, { [BRAND_ENV]: 'trail' }), '');
   assert.equal(existsSync(join(dir, 'graft', '.cache', 'session', 'off.json')), false);
 });
 
@@ -38,8 +41,11 @@ test('prompt emits its existing learning context when enabled', () => {
   assert.match(JSON.parse(out).hookSpecificOutput.additionalContext, /DNS changes go through the infra repo/);
 });
 
+// Guidance is on disk, as in the startup test below, so only the fresh-start rule keeps these silent.
 test('non-startup session starts emit no context', () => {
   const dir = mkdtempSync(join(tmpdir(), 'quiet-session-off-'));
+  mkdirSync(join(dir, 'graft'), { recursive: true });
+  writeFileSync(join(dir, 'graft', 'INDEX.md'), '# Fresh-start guidance\n');
   for (const source of ['compact', 'resume', 'clear'] as const)
     assert.equal(runHook('session-start', { session_id: 'quiet-hooks', source }, dir), '', source);
 });
