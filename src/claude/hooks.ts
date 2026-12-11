@@ -49,6 +49,10 @@ import { overlapsShown } from './overlap-telemetry.js';
 
 export { lastFileScopeHint, promptAskTimeout } from './prompt-hook.js';
 
+/** Fork-local defaults keep prompt guidance opt-in and session guidance fresh-start-only. */
+export const GRAFT_PROMPT_HOOK = 'GRAFT_PROMPT_HOOK';
+export const GRAFT_SESSION_START_ALL = 'GRAFT_SESSION_START_ALL';
+
 function readStdin(): any {
   const seam = process.env.GRAFT_TEST_STDIN;
   const raw = seam !== undefined ? seam : safeReadFd0();
@@ -547,6 +551,7 @@ export async function main(event: string): Promise<void> {
   if (event === 'pre-bash') { await preBashMain(event); return; }
   // trail's own headless Claude calls (the first-run read of past sessions) run with this set.
   if (process.env.TRAIL_NO_HOOKS === '1') return;
+  if (event === 'prompt' && process.env[GRAFT_PROMPT_HOOK] !== '1') return;
   // The one user-level entry `trail share-session` adds: start the background send, nothing else.
   if (event === 'share-sync') { maybeShareSyncInBackground(); return; }
   const input = readStdin();
@@ -595,6 +600,7 @@ export async function main(event: string): Promise<void> {
     const team = teamSignInLine(dir);
     const out = [upkeep.join('\n'), text, team, skills.context, kept.context].filter(Boolean).join('\n\n');
     const notice = [skills.notice, kept.notice].filter(Boolean).join('\n') || undefined;
+    if (input.source !== undefined && input.source !== 'startup' && process.env[GRAFT_SESSION_START_ALL] !== '1') return;
     emitHook('SessionStart', { context: out, notice });
     return;
   }

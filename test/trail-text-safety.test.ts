@@ -78,6 +78,8 @@ async function promptHook(repo: string, prompt: string, json: string): Promise<s
   process.env.CLAUDE_PROJECT_DIR = repo;
   process.env.GRAFT_TEST_CLI = stub;
   process.env.GRAFT_TEST_STDIN = JSON.stringify({ session_id: "s-forge", prompt });
+  const promptHook = process.env.GRAFT_PROMPT_HOOK;
+  process.env.GRAFT_PROMPT_HOOK = "1";
   try {
     await main("prompt");
   } finally {
@@ -85,6 +87,8 @@ async function promptHook(repo: string, prompt: string, json: string): Promise<s
     delete process.env.CLAUDE_PROJECT_DIR;
     delete process.env.GRAFT_TEST_CLI;
     delete process.env.GRAFT_TEST_STDIN;
+    if (promptHook === undefined) delete process.env.GRAFT_PROMPT_HOOK;
+    else process.env.GRAFT_PROMPT_HOOK = promptHook;
   }
   return out ? JSON.parse(out).hookSpecificOutput.additionalContext : "";
 }

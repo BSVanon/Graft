@@ -54,6 +54,8 @@ async function runPrompt(dir: string, stub: string, text: string): Promise<void>
   process.env.CLAUDE_PROJECT_DIR = dir;
   process.env.GRAFT_TEST_CLI = stub;
   process.env.GRAFT_TEST_STDIN = JSON.stringify({ session_id: 's1', prompt: text, agent: { name: 'Explore' } });
+  const promptHook = process.env.GRAFT_PROMPT_HOOK;
+  process.env.GRAFT_PROMPT_HOOK = '1';
   const saved = process.env.TRAIL_HOME;
   process.env.TRAIL_HOME = join(dir, 'trail-home');
   try {
@@ -63,6 +65,8 @@ async function runPrompt(dir: string, stub: string, text: string): Promise<void>
     delete process.env.GRAFT_TEST_STDIN;
     delete process.env.GRAFT_TEST_CLI;
     delete process.env.CLAUDE_PROJECT_DIR;
+    if (promptHook === undefined) delete process.env.GRAFT_PROMPT_HOOK;
+    else process.env.GRAFT_PROMPT_HOOK = promptHook;
     if (saved === undefined) delete process.env.TRAIL_HOME;
     else process.env.TRAIL_HOME = saved;
   }

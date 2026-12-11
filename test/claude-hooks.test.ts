@@ -45,10 +45,14 @@ test('post-edit ignores edits inside graft/', async () => {
 // which must never reach the real ~/.trail.
 async function runWithStdin(text: string, fn: () => Promise<void>): Promise<void> {
   process.env.GRAFT_TEST_STDIN = text;
+  const promptHook = process.env.GRAFT_PROMPT_HOOK;
+  process.env.GRAFT_PROMPT_HOOK = '1';
   const ownHome = process.env.TRAIL_HOME === undefined;
   if (ownHome) process.env.TRAIL_HOME = mkdtempSync(join(tmpdir(), 'graft-hooks-trail-'));
   try { await fn(); } finally {
     delete process.env.GRAFT_TEST_STDIN;
+    if (promptHook === undefined) delete process.env.GRAFT_PROMPT_HOOK;
+    else process.env.GRAFT_PROMPT_HOOK = promptHook;
     if (ownHome) {
       rmSync(process.env.TRAIL_HOME!, { recursive: true, force: true });
       delete process.env.TRAIL_HOME;

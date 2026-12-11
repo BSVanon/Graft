@@ -45,12 +45,16 @@ async function prompt(text: string, stub: string, session = 's1'): Promise<strin
   process.stdout.write = ((chunk: unknown, ...rest: unknown[]) => (typeof chunk === 'string' ? ((out += chunk), true) : (write as (...a: unknown[]) => boolean)(chunk, ...rest))) as typeof process.stdout.write;
   process.env.GRAFT_TEST_STDIN = JSON.stringify({ session_id: session, prompt: text });
   process.env.GRAFT_TEST_CLI = stub;
+  const promptHook = process.env.GRAFT_PROMPT_HOOK;
+  process.env.GRAFT_PROMPT_HOOK = '1';
   try {
     await main('prompt');
   } finally {
     process.stdout.write = write;
     delete process.env.GRAFT_TEST_STDIN;
     delete process.env.GRAFT_TEST_CLI;
+    if (promptHook === undefined) delete process.env.GRAFT_PROMPT_HOOK;
+    else process.env.GRAFT_PROMPT_HOOK = promptHook;
   }
   return out;
 }

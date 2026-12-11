@@ -59,6 +59,7 @@ function setup(tag: string): { dir: string; transcript: string; root: string } {
   process.env.TRAIL_HOME = join(home, '.trail');
   process.env.CLAUDE_CONFIG_DIR = join(home, '.claude');
   process.env.DO_NOT_TRACK = '1';
+  process.env.GRAFT_PROMPT_HOOK = '1';
   process.env[BRAND_ENV] = 'trail';
   const dir = tmpRepo(`hooks-perf-${tag}`);
   spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
@@ -119,7 +120,7 @@ async function measure(bytes: number, rounds: number, tag: string): Promise<{ fi
     console.log(`${tag}: ${(statSync(transcript).size / 1024 / 1024).toFixed(0)} MB transcript, first session start ${times['session-start'][0]!.toFixed(1)} ms, first Stop ${first.toFixed(1)} ms; ${summary}`);
     return { first, times };
   } finally {
-    for (const key of ['GRAFT_TEST_CLI', 'CLAUDE_PROJECT_DIR', 'CLAUDE_CONFIG_DIR']) delete process.env[key];
+    for (const key of ['GRAFT_TEST_CLI', 'CLAUDE_PROJECT_DIR', 'CLAUDE_CONFIG_DIR', 'GRAFT_PROMPT_HOOK']) delete process.env[key];
     rmSync(root, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
   }
