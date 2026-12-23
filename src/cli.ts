@@ -527,6 +527,7 @@ grouped(program.command("build"), GROUP.setup)
   .option("--json", "with --check: output the drift as JSON")
   .option("--deep", "run the LLM pass: concept nodes (graft/*.md) + per-symbol summary/crux")
   .option("--stale-only", "with --deep: re-summarize only symbols whose code changed since their last summary; skips never-summarized symbols and the concept pass (a quick refresh before a long first build)")
+  .option("--no-concepts", "with --deep: skip the concept pass and summarize symbols only, including never-summarized ones (unlike --stale-only); for a repo whose concept step keeps getting cut off")
   .option("-e, --extensions <exts...>", 'code extensions to include (e.g. ".ts" ".py"); an extension with no parser is ignored with a warning that lists the supported set')
   .option("-j, --concurrency <n>", "files summarized in parallel during --deep (default 5)")
   .option(
@@ -588,6 +589,7 @@ grouped(program.command("build"), GROUP.setup)
       json?: boolean;
       deep?: boolean;
       staleOnly?: boolean;
+      concepts?: boolean;
       extensions?: string[];
       concurrency?: string;
       reuse?: boolean;
@@ -723,6 +725,11 @@ grouped(program.command("build"), GROUP.setup)
         process.exitCode = 1;
         return;
       }
+      if (deep && opts.concepts === false) {
+        console.error("✗ --no-concepts works per repo, not on a workspace parent; run it in each child repo");
+        process.exitCode = 1;
+        return;
+      }
       await runWorkspaceBuild(buildRoot, {
         deep: !!deep,
         extensions: opts.extensions,
@@ -757,6 +764,8 @@ grouped(program.command("build"), GROUP.setup)
     let conceptFatal: string | undefined;
     if (deep && opts.staleOnly) {
       console.log("concepts: skipped (--stale-only)");
+    } else if (deep && opts.concepts === false) {
+      console.log("concepts: skipped (--no-concepts)");
     } else if (deep) {
       const c = await engine.init(dir, {
         extensions: opts.extensions,
